@@ -1,0 +1,4 @@
+dist/
+.tsc-out-node/
+*.tsbuildinfo
+node_modules/
