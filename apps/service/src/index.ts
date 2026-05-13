@@ -7,12 +7,29 @@ import { Scheduler } from "./scheduler/scheduler.js";
 import { runTick } from "./scheduler/runTick.js";
 import { TokenBucket } from "./notifier/rateLimiter.js";
 import { createLogger } from "./logger.js";
+import { configureBrowser, searchOncePlaywright, openBrowserForReauth, closeBrowser } from "./fetcher/playwrightFetch.js";
 
 async function main() {
   const config = loadConfig();
   const dbPath = join(config.dataDir, "watcher.sqlite");
+  const profileDir = join(config.dataDir, "chrome-profile");
+
+  configureBrowser({ profileDir, headless: false });
+
   const { app, ctx } = createApiContext({ dbPath });
   const log = createLogger(config.logLevel, ctx.appLogRepo);
+
+  // The persistent Chromium profile manages cookies; flip session to "ok" so
+  // tick attempts can run. The fetcher itself surfaces SESSION_EXPIRED if WAF
+  // throws 401 / serves a captcha page.
+  if (ctx.sessionRepo.read().status !== "ok") {
+    ctx.sessionRepo.applyCookies([], "playwright-managed");
+  }
+
+  ctx.openBrowserForReauth = async () => {
+    await openBrowserForReauth();
+    ctx.sessionRepo.applyCookies([], "playwright-managed");
+  };
 
   const rate = new TokenBucket({ capacity: 5, refillMs: 5000 });
   const scheduler = new Scheduler(
@@ -25,6 +42,7 @@ async function main() {
       bus: ctx.bus,
       sessionSvc: ctx.sessionSvc,
       rateLimiter: rate,
+      fetchOnce: (filters, opts) => searchOncePlaywright(filters, opts),
     }),
     { jitterPct: 10, minIntervalMinutes: 5 }
   );
@@ -42,9 +60,10 @@ async function main() {
   attachWebSocket(http, ctx);
   http.listen(config.port, "127.0.0.1", () => log.info(`listening on http://127.0.0.1:${config.port}`));
 
-  const shutdown = () => {
+  const shutdown = async () => {
     log.info("shutting down");
     scheduler.stopAll();
+    await closeBrowser().catch(() => {});
     http.close(() => process.exit(0));
   };
   process.on("SIGINT", shutdown);

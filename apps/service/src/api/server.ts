@@ -28,6 +28,8 @@ export interface ApiContext {
   sessionSvc: SessionService;
   // Wired by the entrypoint after construction; absent in tests that don't need a scheduler.
   runNow?: (profile: Profile) => Promise<TickResult>;
+  // Wired by the entrypoint to open a visible Chromium tab for the user to solve the captcha.
+  openBrowserForReauth?: () => Promise<void>;
 }
 
 export function createApiContext(opts: { dbPath: string }): { app: Express; ctx: ApiContext } {

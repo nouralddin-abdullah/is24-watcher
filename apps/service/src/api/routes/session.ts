@@ -34,5 +34,17 @@ export function sessionRouter(ctx: ApiContext): Router {
     res.json(ctx.sessionRepo.read());
   });
   r.post("/expire", (_req, res) => { ctx.sessionRepo.expire(); res.json(ctx.sessionRepo.read()); });
+  // Open the embedded Chromium so the user can solve the IS24 captcha. The persistent
+  // profile retains cookies for subsequent fetches. Resolves when the apartment list
+  // page is showing (or rejects on timeout).
+  r.post("/open-browser", async (_req, res) => {
+    if (!ctx.openBrowserForReauth) return res.status(503).json({ error: "browser_not_wired" });
+    try {
+      await ctx.openBrowserForReauth();
+      res.json(ctx.sessionRepo.read());
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
   return r;
 }

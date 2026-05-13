@@ -4,15 +4,17 @@ import type { NotificationsRepo } from "../db/repositories/notifications.js";
 import type { AppLogRepo } from "../db/repositories/appLog.js";
 import type { EventBus } from "../eventBus/eventBus.js";
 import type { SessionService } from "../session/sessionService.js";
-import type { Profile } from "@is24/shared-types";
+import type { Profile, ProfileFilters } from "@is24/shared-types";
 import type { TokenBucket } from "../notifier/rateLimiter.js";
-import { searchOnce } from "../fetcher/fetch.js";
+import type { ParsedSearchResponse } from "../fetcher/parse.js";
+import type { SearchUrlOpts } from "../filters/serialize.js";
 import { computeDiff } from "../diff/diff.js";
 import { sendListingToDiscord } from "../notifier/discord.js";
 import { IS24Error } from "../fetcher/errors.js";
 
 const SAFETY_PAGE_CAP = 5;
-const PAGE_SIZE = 50;
+
+export type FetchOnce = (filters: ProfileFilters, opts: SearchUrlOpts) => Promise<ParsedSearchResponse>;
 
 export interface RunTickDeps {
   profile: Profile;
@@ -23,7 +25,7 @@ export interface RunTickDeps {
   bus: EventBus;
   sessionSvc: SessionService;
   rateLimiter: TokenBucket;
-  baseUrlOverride?: string;
+  fetchOnce: FetchOnce;
 }
 
 export interface TickResult {
@@ -31,13 +33,12 @@ export interface TickResult {
 }
 
 export async function runTick(deps: RunTickDeps): Promise<TickResult> {
-  const { profile, profiles, seen, notifs, log, bus, sessionSvc, rateLimiter, baseUrlOverride } = deps;
+  const { profile, profiles, seen, notifs, log, bus, sessionSvc, rateLimiter, fetchOnce } = deps;
   const at = new Date().toISOString();
   bus.emit({ type: "tick.started", profileId: profile.id, at });
 
-  let session: { cookies: any[]; userAgent: string };
   try {
-    session = await sessionSvc.getValidSession();
+    await sessionSvc.getValidSession();
   } catch {
     sessionSvc.expire();
     bus.emit({ type: "session.expired", at: new Date().toISOString() });
@@ -52,9 +53,7 @@ export async function runTick(deps: RunTickDeps): Promise<TickResult> {
     // Dedupe by expose ID across pages — IS24 can return overlapping pages when listings shift.
     const seenIdsThisTick = new Set<string>();
     for (let page = 1; page <= SAFETY_PAGE_CAP; page++) {
-      const out = await searchOnce(profile.filters, { sort: profile.sort, pageNumber: page, pageSize: PAGE_SIZE }, {
-        cookies: session.cookies, userAgent: session.userAgent, baseUrlOverride,
-      });
+      const out = await fetchOnce(profile.filters, { sort: profile.sort, pageNumber: page, pageSize: 20 });
       let newOnPage = 0;
       for (const l of out.listings) {
         if (seenIdsThisTick.has(l.id)) continue;

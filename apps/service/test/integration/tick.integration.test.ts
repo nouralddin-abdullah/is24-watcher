@@ -13,6 +13,7 @@ import { EventBus } from "../../src/eventBus/eventBus.js";
 import { SessionService } from "../../src/session/sessionService.js";
 import { ManualBrowserSolver } from "../../src/session/manualBrowserSolver.js";
 import { runTick } from "../../src/scheduler/runTick.js";
+import { searchOnce } from "../../src/fetcher/fetch.js";
 
 const REAL = readFileSync(join(__dirname, "../fixtures/is24-page1.json"), "utf8");
 
@@ -45,6 +46,14 @@ function fakeDiscord() {
   });
 }
 
+// Test fetcher built on top of the existing undici-based searchOnce. Production uses
+// the Playwright-based fetcher (which we cannot exercise in unit tests because it
+// would require a real Chromium); the runTick orchestration is the same.
+function makeFetcherForTest(baseUrl: string) {
+  const cookies = [{ name: "aws-waf-token", value: "x", domain: ".immobilienscout24.de", path: "/" }];
+  return (filters: any, opts: any) => searchOnce(filters, opts, { cookies, userAgent: "TestUA", baseUrlOverride: baseUrl });
+}
+
 describe("runTick (integration)", () => {
   it("first tick: every listing is NEW, gets posted to Discord, all rows persisted", async () => {
     const is24 = await fakeIs24([{ status: 200 }]);
@@ -70,7 +79,7 @@ describe("runTick (integration)", () => {
 
       const result = await runTick({
         profile, profiles, seen, notifs, log, bus, sessionSvc,
-        baseUrlOverride: is24.url,
+        fetchOnce: makeFetcherForTest(is24.url),
         rateLimiter: { take: vi.fn().mockResolvedValue(undefined) } as any,
       });
 
@@ -106,7 +115,7 @@ describe("runTick (integration)", () => {
       const events: any[] = []; bus.subscribe((e) => events.push(e));
       const result = await runTick({
         profile, profiles, seen, notifs, log, bus, sessionSvc,
-        baseUrlOverride: is24.url,
+        fetchOnce: makeFetcherForTest(is24.url),
         rateLimiter: { take: vi.fn().mockResolvedValue(undefined) } as any,
       });
 
