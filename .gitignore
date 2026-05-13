@@ -3,7 +3,7 @@ dist
 *.log
 .env
 .env.local
-data/
+/data/
 *.sqlite
 *.sqlite-journal
 *.sqlite-wal
