@@ -2,11 +2,16 @@ import { Router } from "express";
 import { z } from "zod";
 import type { ApiContext } from "../server.js";
 
+// Lenient on optional fields — different cookie exporters (Cookie-Editor, EditThisCookie,
+// Playwright, raw DevTools) use different shapes (sameSite as "lax" vs "Lax" vs null,
+// expires vs expirationDate, etc.). We only need name/value/domain/path for the cookie
+// header; the rest is informational.
 const Cookie = z.object({
-  name: z.string(), value: z.string(), domain: z.string(), path: z.string(),
-  expires: z.number().optional(), httpOnly: z.boolean().optional(), secure: z.boolean().optional(),
-  sameSite: z.enum(["Strict", "Lax", "None"]).optional(),
-});
+  name: z.string(),
+  value: z.string(),
+  domain: z.string(),
+  path: z.string(),
+}).passthrough();
 
 const CompleteSchema = z.object({
   cookies: z.array(Cookie).min(1),
