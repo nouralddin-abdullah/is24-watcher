@@ -40,7 +40,7 @@ async function getWarmPage(): Promise<Page> {
       const page = existing.length > 0 ? existing[0]! : await ctx.newPage();
       // Make sure we are on the IS24 origin so relative-path fetches go to the right host.
       if (!page.url().startsWith("https://www.immobilienscout24.de/")) {
-        await page.goto(HOMEPAGE, { waitUntil: "domcontentloaded" });
+        await page.goto(HOMEPAGE, { waitUntil: "domcontentloaded", timeout: 30000 });
       }
       return page;
     })();
