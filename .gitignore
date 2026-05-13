@@ -15,4 +15,5 @@ data/
 reauth.json
 reauth*.json
 cookies.json
+profile*.json
 .chrome-profile/
