@@ -1,7 +1,12 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { openDatabase } from "../../src/db/connection.js";
 import { ProfilesRepo } from "../../src/db/repositories/profiles.js";
+import { SeenListingsRepo } from "../../src/db/repositories/seenListings.js";
+import { NotificationsRepo } from "../../src/db/repositories/notifications.js";
+import { SessionRepo } from "../../src/db/repositories/session.js";
+import { AppLogRepo } from "../../src/db/repositories/appLog.js";
 import type { CreateProfileInput } from "@is24/shared-types";
+import type { ListingSlim } from "@is24/shared-types";
 
 describe("db/connection", () => {
   it("opens an in-memory db and runs migrations", () => {
@@ -32,6 +37,18 @@ const sampleInput: CreateProfileInput = {
   },
   intervalMinutes: 60,
   webhookUrl: "https://discord.com/api/webhooks/x/y",
+};
+
+const sampleListing: ListingSlim = {
+  id: "167717248",
+  title: "Test",
+  type: "search:ApartmentRent",
+  price: 413.59,
+  currency: "EUR",
+  livingSpace: 44.13,
+  rooms: 2,
+  address: { city: "Berlin", quarter: "Mitte" },
+  url: "https://www.immobilienscout24.de/expose/167717248",
 };
 
 describe("ProfilesRepo", () => {
@@ -83,5 +100,63 @@ describe("ProfilesRepo", () => {
     expect(after.lastRunStatus).toBe("ok");
     expect(after.lastRunMessage).toBe("all good");
     expect(after.lastRunAt).not.toBeNull();
+  });
+});
+
+describe("SeenListingsRepo", () => {
+  it("upsert inserts then updates", () => {
+    const db = openDatabase(":memory:");
+    const profile = new ProfilesRepo(db).create(sampleInput);
+    const repo = new SeenListingsRepo(db);
+    repo.upsert(profile.id, sampleListing, { modificationDate: "2026-05-13T12:00:00Z", price: 413.59 });
+    expect(repo.findExposeIds(profile.id)).toEqual(["167717248"]);
+    repo.upsert(profile.id, { ...sampleListing, price: 420 }, { modificationDate: "2026-05-13T13:00:00Z", price: 420 });
+    const found = repo.find(profile.id, "167717248")!;
+    expect(found.lastPrice).toBe(420);
+    expect(found.lastModification).toBe("2026-05-13T13:00:00Z");
+  });
+});
+
+describe("NotificationsRepo", () => {
+  it("insert + listSince", () => {
+    const db = openDatabase(":memory:");
+    const profile = new ProfilesRepo(db).create(sampleInput);
+    const repo = new NotificationsRepo(db);
+    repo.insert({ profileId: profile.id, exposeId: "1", kind: "new", webhookStatus: 204, errorMessage: null });
+    repo.insert({ profileId: profile.id, exposeId: "2", kind: "updated", webhookStatus: 204, errorMessage: null });
+    const rows = repo.listSince(profile.id, new Date(Date.now() - 60_000).toISOString());
+    expect(rows.length).toBe(2);
+  });
+});
+
+describe("SessionRepo", () => {
+  it("starts as 'expired' and round-trips cookies", () => {
+    const db = openDatabase(":memory:");
+    const repo = new SessionRepo(db);
+    expect(repo.read().status).toBe("expired");
+    repo.applyCookies([{ name: "aws-waf-token", value: "abc", domain: ".immobilienscout24.de", path: "/" }], "UA");
+    const after = repo.read();
+    expect(after.status).toBe("ok");
+    expect(after.userAgent).toBe("UA");
+    expect(repo.getCookies().length).toBe(1);
+  });
+
+  it("expire sets status to 'expired'", () => {
+    const db = openDatabase(":memory:");
+    const repo = new SessionRepo(db);
+    repo.applyCookies([{ name: "x", value: "y", domain: ".immobilienscout24.de", path: "/" }], "UA");
+    repo.expire();
+    expect(repo.read().status).toBe("expired");
+  });
+});
+
+describe("AppLogRepo", () => {
+  it("writes and reads back recent rows", () => {
+    const db = openDatabase(":memory:");
+    const repo = new AppLogRepo(db);
+    repo.write("info", "hello", { a: 1 });
+    const rows = repo.recent(10);
+    expect(rows.length).toBe(1);
+    expect(rows[0]!.message).toBe("hello");
   });
 });
