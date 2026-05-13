@@ -1,0 +1,55 @@
+import express from "express";
+import type { Express } from "express";
+import { openDatabase } from "../db/connection.js";
+import { ProfilesRepo } from "../db/repositories/profiles.js";
+import { SeenListingsRepo } from "../db/repositories/seenListings.js";
+import { NotificationsRepo } from "../db/repositories/notifications.js";
+import { SessionRepo } from "../db/repositories/session.js";
+import { AppLogRepo } from "../db/repositories/appLog.js";
+import { EventBus } from "../eventBus/eventBus.js";
+import { ManualBrowserSolver } from "../session/manualBrowserSolver.js";
+import { SessionService } from "../session/sessionService.js";
+import { healthRouter } from "./routes/health.js";
+import { profilesRouter } from "./routes/profiles.js";
+import { historyRouter } from "./routes/history.js";
+import { statusRouter } from "./routes/status.js";
+import { sessionRouter } from "./routes/session.js";
+
+export interface ApiContext {
+  profilesRepo: ProfilesRepo;
+  seenRepo: SeenListingsRepo;
+  notifsRepo: NotificationsRepo;
+  sessionRepo: SessionRepo;
+  appLogRepo: AppLogRepo;
+  bus: EventBus;
+  solver: ManualBrowserSolver;
+  sessionSvc: SessionService;
+}
+
+export function createApiContext(opts: { dbPath: string }): { app: Express; ctx: ApiContext } {
+  const db = openDatabase(opts.dbPath);
+  const profilesRepo = new ProfilesRepo(db);
+  const seenRepo = new SeenListingsRepo(db);
+  const notifsRepo = new NotificationsRepo(db);
+  const sessionRepo = new SessionRepo(db);
+  const appLogRepo = new AppLogRepo(db);
+  const bus = new EventBus();
+  const solver = new ManualBrowserSolver();
+  const sessionSvc = new SessionService(sessionRepo, solver);
+  const ctx: ApiContext = { profilesRepo, seenRepo, notifsRepo, sessionRepo, appLogRepo, bus, solver, sessionSvc };
+  return { app: buildApp(ctx), ctx };
+}
+
+export function buildApp(ctx: ApiContext): Express {
+  const app = express();
+  app.use(express.json({ limit: "1mb" }));
+  app.use("/healthz", healthRouter());
+  app.use("/status", statusRouter(ctx));
+  app.use("/profiles", profilesRouter(ctx));
+  app.use("/history", historyRouter(ctx));
+  app.use("/session", sessionRouter(ctx));
+  app.use((err: any, _req: any, res: any, _next: any) => {
+    res.status(err.statusCode ?? 500).json({ error: err.message ?? "internal_error" });
+  });
+  return app;
+}
