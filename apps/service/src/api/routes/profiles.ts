@@ -61,5 +61,16 @@ export function profilesRouter(ctx: ApiContext): Router {
     ctx.profilesRepo.delete(Number(req.params.id));
     res.status(204).end();
   });
+  r.post("/:id/run-now", async (req, res) => {
+    const profile = ctx.profilesRepo.findById(Number(req.params.id));
+    if (!profile) return res.status(404).json({ error: "not_found" });
+    if (!ctx.runNow) return res.status(503).json({ error: "scheduler_not_wired" });
+    try {
+      const result = await ctx.runNow(profile);
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
   return r;
 }

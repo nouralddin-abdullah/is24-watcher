@@ -29,6 +29,8 @@ async function main() {
     { jitterPct: 10, minIntervalMinutes: 5 }
   );
 
+  ctx.runNow = (profile) => scheduler.runNow(profile);
+
   for (const p of ctx.profilesRepo.list()) {
     if (p.enabled) {
       try { scheduler.start(p); log.info({ profileId: p.id }, "profile started"); }

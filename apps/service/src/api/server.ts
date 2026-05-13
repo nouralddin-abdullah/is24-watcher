@@ -1,5 +1,6 @@
 import express from "express";
 import type { Express } from "express";
+import type { Profile } from "@is24/shared-types";
 import { openDatabase } from "../db/connection.js";
 import { ProfilesRepo } from "../db/repositories/profiles.js";
 import { SeenListingsRepo } from "../db/repositories/seenListings.js";
@@ -9,6 +10,7 @@ import { AppLogRepo } from "../db/repositories/appLog.js";
 import { EventBus } from "../eventBus/eventBus.js";
 import { ManualBrowserSolver } from "../session/manualBrowserSolver.js";
 import { SessionService } from "../session/sessionService.js";
+import type { TickResult } from "../scheduler/runTick.js";
 import { healthRouter } from "./routes/health.js";
 import { profilesRouter } from "./routes/profiles.js";
 import { historyRouter } from "./routes/history.js";
@@ -24,6 +26,8 @@ export interface ApiContext {
   bus: EventBus;
   solver: ManualBrowserSolver;
   sessionSvc: SessionService;
+  // Wired by the entrypoint after construction; absent in tests that don't need a scheduler.
+  runNow?: (profile: Profile) => Promise<TickResult>;
 }
 
 export function createApiContext(opts: { dbPath: string }): { app: Express; ctx: ApiContext } {
