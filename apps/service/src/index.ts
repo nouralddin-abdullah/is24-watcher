@@ -31,6 +31,8 @@ async function main() {
     ctx.sessionRepo.applyCookies([], "playwright-managed");
   };
 
+  ctx.previewFetch = (filters, sort) => searchOncePlaywright(filters, { sort: sort ?? 2, pageNumber: 1, pageSize: 20 });
+
   const rate = new TokenBucket({ capacity: 5, refillMs: 5000 });
   const scheduler = new Scheduler(
     (profile) => runTick({

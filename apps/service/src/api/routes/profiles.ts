@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { ApiContext } from "../server.js";
+import { IS24Error } from "../../fetcher/errors.js";
 
 const Range = z.object({ min: z.number().optional(), max: z.number().optional() }).optional();
 const FiltersSchema = z.object({
@@ -37,6 +38,11 @@ const CreateSchema = z.object({
 
 const UpdateSchema = CreateSchema.partial();
 
+const PreviewSchema = z.object({
+  filters: FiltersSchema,
+  sort: z.number().optional(),
+});
+
 export function profilesRouter(ctx: ApiContext): Router {
   const r = Router();
   r.get("/", (_req, res) => res.json(ctx.profilesRepo.list()));
@@ -45,6 +51,25 @@ export function profilesRouter(ctx: ApiContext): Router {
     if (!parsed.success) return res.status(400).json({ error: "invalid_body", details: parsed.error.format() });
     const created = ctx.profilesRepo.create(parsed.data as any);
     res.status(201).json(created);
+  });
+  r.post("/preview", async (req, res) => {
+    const parsed = PreviewSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "invalid_body", details: parsed.error.format() });
+    if (!ctx.previewFetch) return res.status(503).json({ error: "preview_not_wired" });
+    const { filters, sort } = parsed.data;
+    try {
+      const result = await ctx.previewFetch(filters as any, sort ?? 2);
+      return res.json({
+        totalHits: result.paging.numberOfHits,
+        sample: result.listings.slice(0, 5),
+      });
+    } catch (err) {
+      if (err instanceof IS24Error) {
+        if (err.kind === "SESSION_EXPIRED") return res.status(503).json({ error: "session_expired" });
+        if (err.kind === "RATE_LIMITED") return res.status(503).json({ error: "rate_limited" });
+      }
+      return res.status(502).json({ error: (err as Error).message });
+    }
   });
   r.get("/:id", (req, res) => {
     const found = ctx.profilesRepo.findById(Number(req.params.id));

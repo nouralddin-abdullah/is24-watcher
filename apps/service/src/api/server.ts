@@ -1,6 +1,6 @@
 import express from "express";
 import type { Express } from "express";
-import type { Profile } from "@is24/shared-types";
+import type { Profile, ProfileFilters } from "@is24/shared-types";
 import { openDatabase } from "../db/connection.js";
 import { ProfilesRepo } from "../db/repositories/profiles.js";
 import { SeenListingsRepo } from "../db/repositories/seenListings.js";
@@ -11,11 +11,13 @@ import { EventBus } from "../eventBus/eventBus.js";
 import { ManualBrowserSolver } from "../session/manualBrowserSolver.js";
 import { SessionService } from "../session/sessionService.js";
 import type { TickResult } from "../scheduler/runTick.js";
+import type { ParsedSearchResponse } from "../fetcher/parse.js";
 import { healthRouter } from "./routes/health.js";
 import { profilesRouter } from "./routes/profiles.js";
 import { historyRouter } from "./routes/history.js";
 import { statusRouter } from "./routes/status.js";
 import { sessionRouter } from "./routes/session.js";
+import { webhooksRouter } from "./routes/webhooks.js";
 
 export interface ApiContext {
   profilesRepo: ProfilesRepo;
@@ -30,6 +32,10 @@ export interface ApiContext {
   runNow?: (profile: Profile) => Promise<TickResult>;
   // Wired by the entrypoint to open a visible Chromium tab for the user to solve the captcha.
   openBrowserForReauth?: () => Promise<void>;
+  // Injectable fetcher for POST /profiles/preview — wired by index.ts, overridable in tests.
+  previewFetch?: (filters: ProfileFilters, sort: number) => Promise<ParsedSearchResponse>;
+  // Injectable URL validator for /webhooks/test — overridable in tests to skip Discord-prefix check.
+  webhookUrlValidator?: (url: string) => boolean;
 }
 
 export function createApiContext(opts: { dbPath: string }): { app: Express; ctx: ApiContext } {
@@ -54,6 +60,7 @@ export function buildApp(ctx: ApiContext): Express {
   app.use("/profiles", profilesRouter(ctx));
   app.use("/history", historyRouter(ctx));
   app.use("/session", sessionRouter(ctx));
+  app.use("/webhooks", webhooksRouter(ctx));
   app.use((err: any, _req: any, res: any, _next: any) => {
     res.status(err.statusCode ?? 500).json({ error: err.message ?? "internal_error" });
   });
