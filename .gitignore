@@ -10,3 +10,8 @@ data/
 *.sqlite-shm
 .vitest-cache
 .DS_Store
+
+# Reauth cookie blobs — never commit, they grant access to a logged-in session.
+reauth.json
+reauth*.json
+cookies.json
