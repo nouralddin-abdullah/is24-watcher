@@ -1,15 +1,51 @@
 import { Link, useLocation } from "react-router-dom";
+import { useEffect } from "react";
+import {
+  DndContext, closestCenter, PointerSensor, useSensor, useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { SortableContext, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useProfiles, useStatus } from "@/api/queries";
-import { StatusPill, RunStatusPill } from "@/components/StatusPill";
+import { StatusPill } from "@/components/StatusPill";
+import { ProfileCard } from "@/components/ProfileCard";
+import { useProfileOrderStore } from "@/stores/profileOrder";
 import { LayoutDashboard, History, Plus } from "lucide-react";
+import type { Profile } from "@is24/shared-types";
 
 export function Sidebar() {
   const profiles = useProfiles();
   const status = useStatus();
   const loc = useLocation();
+  const { order, setOrder, mergeWithApi } = useProfileOrderStore();
+
+  // Keep local order in sync when API data changes
+  useEffect(() => {
+    if (profiles.data) {
+      mergeWithApi(profiles.data.map((p) => p.id));
+    }
+  }, [profiles.data, mergeWithApi]);
+
+  // Build display list sorted by local order
+  const profileMap = new Map<number, Profile>(profiles.data?.map((p) => [p.id, p]) ?? []);
+  const sortedProfiles: Profile[] = order
+    .map((id) => profileMap.get(id))
+    .filter((p): p is Profile => p != null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
+  );
+
+  function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (over && active.id !== over.id) {
+      const oldIndex = order.indexOf(active.id as number);
+      const newIndex = order.indexOf(over.id as number);
+      setOrder(arrayMove(order, oldIndex, newIndex));
+    }
+  }
 
   return (
     <aside className="w-[280px] shrink-0 border-r border-border flex flex-col bg-card">
@@ -39,29 +75,14 @@ export function Sidebar() {
             No profiles yet. Create one to start watching.
           </div>
         )}
-        <div className="flex flex-col gap-1">
-          {profiles.data?.map((p) => {
-            const active = loc.pathname === `/profiles/${p.id}`;
-            return (
-              <Link
-                key={p.id}
-                to={`/profiles/${p.id}`}
-                className={`block rounded-md px-3 py-2 text-sm ${
-                  active
-                    ? "bg-accent text-accent-foreground"
-                    : "hover:bg-accent/50"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-medium">{p.name}</span>
-                  <RunStatusPill status={p.lastRunStatus} />
-                </div>
-                <div className="text-xs text-muted-foreground mt-0.5">
-                  every {p.intervalMinutes}min
-                </div>
-              </Link>
-            );
-          })}
+        <div className="flex flex-col gap-1 py-1">
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+            <SortableContext items={order} strategy={verticalListSortingStrategy}>
+              {sortedProfiles.map((p) => (
+                <ProfileCard key={p.id} profile={p} />
+              ))}
+            </SortableContext>
+          </DndContext>
         </div>
       </ScrollArea>
 

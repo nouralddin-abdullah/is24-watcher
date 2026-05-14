@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { Toaster } from "sonner";
 import { Shell } from "./layout/Shell";
 import { Dashboard } from "./pages/Dashboard";
 import { ProfileEditor } from "./pages/ProfileEditor";
@@ -8,6 +9,7 @@ import { LocationTreeDemo } from "./pages/_LocationTreeDemo";
 export default function App() {
   return (
     <BrowserRouter>
+      <Toaster position="bottom-right" richColors />
       <Routes>
         <Route path="/_demo/location" element={<LocationTreeDemo />} />
         <Route element={<Shell />}>
