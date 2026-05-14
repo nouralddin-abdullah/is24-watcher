@@ -38,7 +38,13 @@ async function getContext(): Promise<BrowserContext> {
       const ctx = await chromium.launchPersistentContext(opts.profileDir, {
         headless: opts.headless,
         viewport: { width: 1280, height: 800 },
-        args: ["--disable-blink-features=AutomationControlled"],
+        // --start-minimized keeps the window out of the user's way during
+        // routine fetches. openBrowserForReauth raises the window when the
+        // user actually needs to solve a captcha.
+        args: [
+          "--disable-blink-features=AutomationControlled",
+          "--start-minimized",
+        ],
       });
       // If the user closes the window or Chromium crashes, drop the cached
       // singleton so the next call relaunches a fresh context instead of
@@ -86,6 +92,11 @@ export async function openBrowserForReauth(timeoutMs = 5 * 60 * 1000): Promise<v
   const ctx = await getContext();
   // Open in a new page so we don't disturb the warm page state.
   const page = await ctx.newPage();
+  // Raise/restore the (likely minimized) Chromium window so the user actually
+  // sees the captcha. This is the only flow that should require their attention.
+  try {
+    await page.bringToFront();
+  } catch { /* best-effort */ }
   try {
     await page.goto(`https://www.immobilienscout24.de${SEARCH_BASE_PATH}`, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => /Wohnung mieten in Berlin/i.test(document.title), null, { timeout: timeoutMs });
