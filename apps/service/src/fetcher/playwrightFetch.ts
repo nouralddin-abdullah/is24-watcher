@@ -20,14 +20,32 @@ export function configureBrowser(opts: PlaywrightFetchOptions): void {
   initOpts = { profileDir: opts.profileDir, headless: opts.headless ?? false };
 }
 
+function isContextClosedError(err: unknown): boolean {
+  const msg = (err as Error)?.message ?? "";
+  return /has been closed|Target page, context or browser has been closed|browser has disconnected|Browser closed/i.test(msg);
+}
+
+function resetBrowser(): void {
+  ctxPromise = null;
+  warmPagePromise = null;
+}
+
 async function getContext(): Promise<BrowserContext> {
   if (!initOpts) throw new Error("call configureBrowser() before fetching");
   if (!ctxPromise) {
-    ctxPromise = chromium.launchPersistentContext(initOpts.profileDir, {
-      headless: initOpts.headless,
-      viewport: { width: 1280, height: 800 },
-      args: ["--disable-blink-features=AutomationControlled"],
-    });
+    const opts = initOpts;
+    ctxPromise = (async () => {
+      const ctx = await chromium.launchPersistentContext(opts.profileDir, {
+        headless: opts.headless,
+        viewport: { width: 1280, height: 800 },
+        args: ["--disable-blink-features=AutomationControlled"],
+      });
+      // If the user closes the window or Chromium crashes, drop the cached
+      // singleton so the next call relaunches a fresh context instead of
+      // throwing forever.
+      ctx.on("close", () => { resetBrowser(); });
+      return ctx;
+    })();
   }
   return ctxPromise;
 }
@@ -36,9 +54,10 @@ async function getWarmPage(): Promise<Page> {
   if (!warmPagePromise) {
     warmPagePromise = (async () => {
       const ctx = await getContext();
-      const existing = ctx.pages();
+      const existing = ctx.pages().filter((p) => !p.isClosed());
       const page = existing.length > 0 ? existing[0]! : await ctx.newPage();
-      // Make sure we are on the IS24 origin so relative-path fetches go to the right host.
+      // If the page closes mid-life, drop the warm reference so we make a new one next tick.
+      page.on("close", () => { warmPagePromise = null; });
       if (!page.url().startsWith("https://www.immobilienscout24.de/")) {
         await page.goto(HOMEPAGE, { waitUntil: "domcontentloaded", timeout: 30000 });
       }
@@ -93,28 +112,37 @@ function buildSearchPath(filters: ProfileFilters, opts: SearchUrlOpts): string {
   return `${SEARCH_BASE_PATH}?${params.toString()}`;
 }
 
+async function tryFetch(path: string): Promise<{ status: number; body: string }> {
+  const page = await getWarmPage();
+  return page.evaluate(async (p: string) => {
+    const r = await fetch(p, { method: "GET", headers: { accept: "application/json" }, credentials: "include" });
+    return { status: r.status, body: await r.text() };
+  }, path);
+}
+
 export async function searchOncePlaywright(
   filters: ProfileFilters,
   opts: SearchUrlOpts,
 ): Promise<ParsedSearchResponse> {
   const path = buildSearchPath(filters, opts);
-  let page: Page;
-  try {
-    page = await getWarmPage();
-  } catch (err) {
-    throw new IS24Error("NETWORK_ERROR", `cannot open browser: ${(err as Error).message}`, err);
-  }
 
+  // Up to one retry: if the cached browser/page got closed since last tick,
+  // resetBrowser() and try one more time before bubbling NETWORK_ERROR up.
   let result: { status: number; body: string };
   try {
-    result = await page.evaluate(async (p: string) => {
-      const r = await fetch(p, { method: "GET", headers: { accept: "application/json" }, credentials: "include" });
-      return { status: r.status, body: await r.text() };
-    }, path);
+    result = await tryFetch(path);
   } catch (err) {
-    // Page or browser crashed — drop the warm page so we recover next time.
-    warmPagePromise = null;
-    throw new IS24Error("NETWORK_ERROR", `in-page fetch crashed: ${(err as Error).message}`, err);
+    if (isContextClosedError(err)) {
+      resetBrowser();
+      try {
+        result = await tryFetch(path);
+      } catch (retryErr) {
+        throw new IS24Error("NETWORK_ERROR", `browser unavailable: ${(retryErr as Error).message}`, retryErr);
+      }
+    } else {
+      warmPagePromise = null;
+      throw new IS24Error("NETWORK_ERROR", `in-page fetch crashed: ${(err as Error).message}`, err);
+    }
   }
 
   if (result.status === 401) throw new IS24Error("SESSION_EXPIRED", "401 from IS24");
