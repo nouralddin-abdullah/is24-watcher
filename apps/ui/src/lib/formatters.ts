@@ -26,3 +26,24 @@ export function startOfToday(): Date {
   d.setHours(0, 0, 0, 0);
   return d;
 }
+
+/**
+ * Format an ISO timestamp for the history table Time column.
+ * - Today's rows: "HH:mm:ss"
+ * - Yesterday's rows: "Yesterday HH:mm"
+ * - Older: "MMM D HH:mm" (e.g. "May 7 14:23")
+ */
+export function formatHistoryTime(iso: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0);
+  const yesterdayStart = new Date(todayStart); yesterdayStart.setDate(yesterdayStart.getDate() - 1);
+
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  const ss = String(d.getSeconds()).padStart(2, "0");
+
+  if (d >= todayStart) return `${hh}:${mm}:${ss}`;
+  if (d >= yesterdayStart) return `Yesterday ${hh}:${mm}`;
+  return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${hh}:${mm}`;
+}
