@@ -30,29 +30,38 @@ export function ProfileEditor() {
 
   const [form, setForm] = useState<FormState>(DEFAULT_STATE);
   const [initial, setInitial] = useState<FormState>(DEFAULT_STATE);
+  const [initialized, setInitialized] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [runResult, setRunResult] = useState<string | null>(null);
 
-  // Initialize form on profile load; silently restore draft if newer than server data.
+  // Initialize form on profile load; silently restore draft only if it differs
+  // from defaults (avoids a stale-empty-draft bug where the save-draft effect
+  // would race-overwrite localStorage before the profile finished loading).
   useEffect(() => {
     if (isNew) {
       const draft = loadDraft("new", null);
-      setForm(draft ?? DEFAULT_STATE);
+      const isEmptyDraft = !draft || JSON.stringify(draft) === JSON.stringify(DEFAULT_STATE);
+      setForm(isEmptyDraft ? DEFAULT_STATE : draft!);
       setInitial(DEFAULT_STATE);
+      setInitialized(true);
       return;
     }
     if (!profile) return;
     const base = stateFromProfile(profile);
     const draft = loadDraft(id, (profile as Profile & { updatedAt?: string }).updatedAt ?? null);
-    setForm(draft ?? base);
+    const isEmptyOrEqual = !draft || JSON.stringify(draft) === JSON.stringify(DEFAULT_STATE) || JSON.stringify(draft) === JSON.stringify(base);
+    setForm(isEmptyOrEqual ? base : draft!);
     setInitial(base);
+    setInitialized(true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, isNew]);
 
-  // Persist draft on every change
+  // Persist draft on every change — but only after first initialization from
+  // the server, otherwise the empty initial state would clobber localStorage.
   useEffect(() => {
+    if (!initialized) return;
     saveDraft(isNew ? "new" : id, form);
-  }, [form, id, isNew]);
+  }, [form, id, isNew, initialized]);
 
   const errors = getErrors(form);
   const isDirty = JSON.stringify(form) !== JSON.stringify(initial);
