@@ -1,9 +1,12 @@
 node_modules
 dist
+dist-electron
 *.log
 .env
 .env.local
 /data/
+data/chrome-profile/
+apps/*/data/
 *.sqlite
 *.sqlite-journal
 *.sqlite-wal
