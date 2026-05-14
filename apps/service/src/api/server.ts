@@ -55,6 +55,14 @@ export function createApiContext(opts: { dbPath: string }): { app: Express; ctx:
 export function buildApp(ctx: ApiContext): Express {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
+  // Allow Electron renderer (file:// origin) and localhost dev origins to call the API directly.
+  app.use((req, res, next) => {
+    res.setHeader("Access-Control-Allow-Origin", req.headers.origin ?? "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "content-type");
+    if (req.method === "OPTIONS") { res.sendStatus(204); return; }
+    next();
+  });
   app.use("/healthz", healthRouter());
   app.use("/status", statusRouter(ctx));
   app.use("/profiles", profilesRouter(ctx));

@@ -2,6 +2,7 @@ import { ExternalLink, CheckCircle2, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatHistoryTime } from "@/lib/formatters";
 import type { Profile } from "@is24/shared-types";
+import { openExternal } from "@/lib/openExternal";
 
 export interface NotificationRow {
   id: number;
@@ -100,16 +101,15 @@ export function HistoryTable({ rows, profiles, isLoading, totalCount, rangeLabel
                   <StatusCell status={row.webhookStatus} error={row.errorMessage} />
                 </td>
                 <td className="px-3 py-2">
-                  <a
-                    href={`https://www.immobilienscout24.de/expose/${row.exposeId}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
                     aria-label="Open on IS24"
+                    onClick={() => openExternal(`https://www.immobilienscout24.de/expose/${row.exposeId}`)}
                     className="inline-flex items-center justify-center rounded p-1 text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     <span className="sr-only">Open on IS24</span>
-                  </a>
+                  </button>
                 </td>
               </tr>
             ))}

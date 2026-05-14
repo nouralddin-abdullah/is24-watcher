@@ -11,6 +11,7 @@ import { Sparkline } from "@/components/Sparkline";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
+import { openExternal } from "@/lib/openExternal";
 
 interface ProfileTileProps {
   profile: Profile;
@@ -80,11 +81,7 @@ export function ProfileTile({ profile: p }: ProfileTileProps) {
   }
 
   function openExpose(exposeId: string) {
-    window.open(
-      `https://www.immobilienscout24.de/expose/${exposeId}`,
-      "_blank",
-      "noopener"
-    );
+    openExternal(`https://www.immobilienscout24.de/expose/${exposeId}`);
   }
 
   return (

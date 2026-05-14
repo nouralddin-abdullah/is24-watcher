@@ -1,4 +1,7 @@
-const BASE = "/api"; // proxied by vite to http://127.0.0.1:17324
+// In browser dev: "/api" (proxied by Vite to 17324).
+// In Electron prod: "http://127.0.0.1:17324" (direct, set via preload serviceUrl).
+const w = (typeof window !== "undefined" ? window : {}) as Window & { api?: Window["api"] };
+const BASE = (w.api?.serviceUrl as string | undefined) ?? "/api";
 
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string, public readonly body?: unknown) {
