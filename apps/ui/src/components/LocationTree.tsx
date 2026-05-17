@@ -1,6 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { Search, X } from "lucide-react";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/cn";
@@ -150,7 +149,10 @@ export function LocationTree({ value, onChange, className }: LocationTreeProps) 
       )}
 
       {/* ── Scrollable tree ────────────────────────────────────────────────── */}
-      <ScrollArea className="max-h-[480px]">
+      {/* Plain overflow-y-auto rather than Radix ScrollArea: Radix's Viewport
+          needs a definite height to scroll, and max-h alone doesn't give one —
+          expanded boroughs would clip silently instead of scrolling. */}
+      <div className="max-h-[480px] overflow-y-auto">
         <div className="px-2 py-2 space-y-0.5">
 
           {/* City-level checkbox */}
@@ -199,7 +201,7 @@ export function LocationTree({ value, onChange, className }: LocationTreeProps) 
             </p>
           )}
         </div>
-      </ScrollArea>
+      </div>
     </div>
   );
 }
