@@ -173,13 +173,13 @@ export function ProfileCard({ profile: p }: ProfileCardProps) {
         {/* Card body */}
         <div className="flex-1 min-w-0 py-2 pr-2">
           {/* Row 1: name + run status */}
-          <div className="flex items-center gap-2">
-            <span className="truncate font-medium flex-1">{p.name}</span>
-            <RunStatusPill status={p.lastRunStatus} />
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="truncate font-medium flex-1 min-w-0">{p.name}</span>
+            <span className="shrink-0"><RunStatusPill status={p.lastRunStatus} /></span>
           </div>
 
           {/* Row 2: filter summary */}
-          <div className="text-xs text-muted-foreground mt-0.5 truncate">
+          <div className="text-xs text-muted-foreground mt-0.5 truncate min-w-0 overflow-hidden whitespace-nowrap">
             {line1}
             {line2 !== "Any" && (
               <>
@@ -190,8 +190,8 @@ export function ProfileCard({ profile: p }: ProfileCardProps) {
           </div>
 
           {/* Row 3: stats + more menu */}
-          <div className="flex items-center gap-1.5 mt-0.5 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5 flex-1 truncate">
+          <div className="flex items-center gap-1.5 mt-0.5 text-xs text-muted-foreground min-w-0">
+            <span className="flex items-center gap-1.5 flex-1 min-w-0 truncate whitespace-nowrap overflow-hidden">
               {renderStats()}
             </span>
 
