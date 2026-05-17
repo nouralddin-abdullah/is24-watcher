@@ -202,10 +202,10 @@ export function ProfileCard({ profile: p }: ProfileCardProps) {
                   ref={menuTriggerRef}
                   data-nodrag
                   aria-label={`More options for ${p.name}`}
-                  className="opacity-0 group-hover:opacity-100 focus:opacity-100 rounded p-0.5 hover:bg-accent transition-opacity"
+                  className="opacity-60 group-hover:opacity-100 focus:opacity-100 rounded p-1 -m-0.5 hover:bg-accent text-muted-foreground hover:text-foreground transition-all"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <MoreHorizontal className="h-3.5 w-3.5" />
+                  <MoreHorizontal className="h-4 w-4" />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-44" onClick={(e) => e.stopPropagation()}>
