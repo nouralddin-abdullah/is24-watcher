@@ -5,7 +5,6 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useProfiles, useStatus } from "@/api/queries";
@@ -59,7 +58,10 @@ export function Sidebar() {
       <div className="px-3 py-2 text-xs uppercase tracking-wider text-muted-foreground">
         Profiles
       </div>
-      <ScrollArea className="flex-1 px-2">
+      {/* Plain overflow-y-auto instead of Radix ScrollArea: its Viewport
+          doesn't constrain horizontal width, which let long filter summaries
+          push the status pill and more-menu off the right edge. */}
+      <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-2">
         {profiles.isLoading && (
           <div className="text-sm text-muted-foreground px-2 py-1">
             Loading…
@@ -75,7 +77,7 @@ export function Sidebar() {
             No profiles yet. Create one to start watching.
           </div>
         )}
-        <div className="flex flex-col gap-1 py-1">
+        <div className="flex flex-col gap-1 py-1 min-w-0">
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
             <SortableContext items={order} strategy={verticalListSortingStrategy}>
               {sortedProfiles.map((p) => (
@@ -84,7 +86,7 @@ export function Sidebar() {
             </SortableContext>
           </DndContext>
         </div>
-      </ScrollArea>
+      </div>
 
       <div className="p-3 border-t border-border space-y-2">
         <Button asChild variant="default" className="w-full" size="sm">

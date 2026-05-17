@@ -142,7 +142,7 @@ export function ProfileCard({ profile: p }: ProfileCardProps) {
         ref={setNodeRef}
         style={style}
         className={cn(
-          "group relative flex items-stretch rounded-md text-sm transition-colors cursor-pointer select-none",
+          "group relative flex items-stretch rounded-md text-sm transition-colors cursor-pointer select-none w-full min-w-0 overflow-hidden",
           active
             ? "bg-accent/80 border-l-4 border-primary shadow-sm"
             : "border-l-4 border-transparent hover:bg-accent/40",
