@@ -74,7 +74,7 @@ export function getErrors(s: FormState): Record<string, string> {
   const roleIdTrimmed = (s.mentionRoleId ?? "").trim();
   if (roleIdTrimmed && !ROLE_ID_RE.test(roleIdTrimmed)) errs.mentionRoleId = "Role ID must be a numeric snowflake (6-32 digits)";
   const depth = s.maxPagesPerTick ?? 1;
-  if (depth < 1 || depth > 5) errs.maxPagesPerTick = "Scan depth must be 1-5";
+  if (depth < 1 || depth > 10) errs.maxPagesPerTick = "Scan depth must be 1-10";
   if (hasRangeError(s.filters.price)) errs.price = "Minimum must not exceed maximum";
   if (hasRangeError(s.filters.rooms)) errs.rooms = "Minimum must not exceed maximum";
   if (hasRangeError(s.filters.livingspace)) errs.livingspace = "Minimum must not exceed maximum";

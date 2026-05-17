@@ -12,7 +12,7 @@ import { computeDiff } from "../diff/diff.js";
 import { sendListingToDiscord } from "../notifier/discord.js";
 import { IS24Error } from "../fetcher/errors.js";
 
-const HARD_PAGE_CAP = 5; // safety floor: never walk more than this many pages even if user config asks.
+const HARD_PAGE_CAP = 10; // safety floor: never walk more than this many pages even if user config asks.
 
 export type FetchOnce = (filters: ProfileFilters, opts: SearchUrlOpts) => Promise<ParsedSearchResponse>;
 

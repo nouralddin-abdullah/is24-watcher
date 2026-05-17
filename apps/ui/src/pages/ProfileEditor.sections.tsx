@@ -403,7 +403,7 @@ export function FilterSections({ form, setForm, patchFilters, errors }: Sections
           <Slider
             id="depth-slider"
             min={1}
-            max={5}
+            max={10}
             step={1}
             value={[form.maxPagesPerTick]}
             onValueChange={(vals) => setForm((s) => ({ ...s, maxPagesPerTick: vals[0] ?? s.maxPagesPerTick }))}
