@@ -53,11 +53,31 @@ export async function runTick(deps: RunTickDeps): Promise<TickResult> {
   // whose title starts with "Tauschwohnung" (IS24 sometimes leaks them through).
   const hideTauschwohnungen = (profile.filters.exclusioncriteria ?? []).includes("swap_flat");
   const isTauschwohnung = (title: string) => /^\s*Tauschwohnung/i.test(title);
-  // Same idea for WBS — title and description often surface "WBS", "Wohnberechtigungsschein"
-  // or similar even when the IS24-side `wbs=false` filter didn't strip the listing.
+  // WBS title-detection backstop for when IS24's wbs=false URL filter leaks.
+  // The API has no structured WBS field per listing — only the title text.
+  // Strategy: skip any listing whose title both (a) lacks negation cues and
+  // (b) has a positive WBS-required cue. False positives drop wanted listings,
+  // so the regexes are deliberately conservative.
   const hideWbs = profile.filters.hideWbs === true;
-  const looksWbs = (title: string) =>
-    /(^|[\s\-(,])(WBS|Wohnberechtigungsschein|WBS\s*[0-9]+|WBS-Schein)([\s\-),:!?]|$)/i.test(title);
+  // Validated against real fixture titles:
+  //   "kein WBS erforderlich"                                    → NEGATION (keep)
+  //   "WBS-frei!"                                                → NEGATION (keep)
+  //   "WBS 60+ zwingend erforderlich!"                           → POSITIVE (drop)
+  //   "Schöne 3-Zimmerwohnung mit WBS"                           → POSITIVE (drop)
+  //   "WBS 160-220 oder einkommensabhängige Vermietung"          → POSITIVE (drop)
+  const WBS_NEGATION_RE = /(ohne|kein(?:e[mnr]?)?|nicht|no)\s+WBS|WBS\s*[-‐]?\s*frei|WBS\s*nicht/i;
+  const WBS_POSITIVE_RES: RegExp[] = [
+    /\bWBS[\s\S]{0,40}\b(erforderlich|nötig|notwendig|pflicht|benötigt|zwingend|gefordert|erf\.?)\b/i,
+    /\bmit\s+WBS\b/i,
+    /\bnur\s+(?:mit|für)\s+WBS\b/i,
+    /\bWBS-?pflichtig\b/i,
+    /\bWBS\s*\d/i,        // "WBS 160", "WBS 60+" — usually an income-bracket WBS
+    /\bWBS-Schein\b/i,
+  ];
+  const looksWbs = (title: string) => {
+    if (WBS_NEGATION_RE.test(title)) return false;
+    return WBS_POSITIVE_RES.some((re) => re.test(title));
+  };
 
   try {
     // Dedupe by expose ID across pages — IS24 can return overlapping pages when listings shift.
