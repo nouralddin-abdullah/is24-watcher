@@ -1,7 +1,7 @@
 {
   "name": "@is24/ui",
   "productName": "IS24 Watcher",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Watch ImmobilienScout24 for new Berlin rental listings and push them to Discord.",
   "author": "IS24 Watcher",
   "private": true,
