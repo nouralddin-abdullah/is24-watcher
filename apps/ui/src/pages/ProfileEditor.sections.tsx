@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 import { EditorSection } from "@/components/editor/EditorSection";
 import { RangeInput } from "@/components/editor/RangeInput";
 import { ChipMulti } from "@/components/editor/ChipMulti";
@@ -75,9 +76,11 @@ const PETS_OPTIONS: { value: PetsAllowed; label: string }[] = [
   { value: "no", label: "Not allowed" },
 ];
 
+// Tauschwohnung (swap flat) gets its own dedicated, more discoverable switch
+// in the Misc section. We keep "project_listing" here as a generic chip for
+// the less-common case.
 const EXCLUSION_OPTIONS: { value: ExclusionCriterion; label: string }[] = [
-  { value: "project_listing", label: "Hide projects" },
-  { value: "swap_flat", label: "Hide swap-flats" },
+  { value: "project_listing", label: "Hide new-build projects" },
 ];
 
 const FIRST_ACTIVATION_OPTIONS = [
@@ -111,15 +114,7 @@ const SORT_OPTIONS = [
 // Types
 // ---------------------------------------------------------------------------
 
-interface FormState {
-  name: string;
-  filters: ProfileFilters;
-  sort: number;
-  intervalMinutes: number;
-  webhookUrl: string;
-  notifyUpdates: boolean;
-  enabled: boolean;
-}
+import type { FormState } from "./ProfileEditor.utils";
 
 interface SectionsProps {
   form: FormState;
@@ -173,8 +168,8 @@ export function FilterSections({ form, setForm, patchFilters, errors }: Sections
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="rentpermonth">Cold rent (Kaltmiete)</SelectItem>
-              <SelectItem value="calculatedtotalrent">Total rent (Warmmiete)</SelectItem>
+              <SelectItem value="rentpermonth">Kaltmiete · base rent only</SelectItem>
+              <SelectItem value="calculatedtotalrent">Warmmiete · includes utilities</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -294,6 +289,16 @@ export function FilterSections({ form, setForm, patchFilters, errors }: Sections
             onChange={(v) => patchFilters({ petsallowed: (v as PetsAllowed[]) ?? [] })}
           />
         </div>
+        <SwitchRow
+          id="hide-tauschwohnungen"
+          label="Hide Tauschwohnungen (apartment swap listings)"
+          checked={(f.exclusioncriteria ?? []).includes("swap_flat")}
+          onCheckedChange={(v) => {
+            const current = new Set(f.exclusioncriteria ?? []);
+            if (v) current.add("swap_flat"); else current.delete("swap_flat");
+            patchFilters({ exclusioncriteria: [...current] as ExclusionCriterion[] });
+          }}
+        />
         <SwitchRow id="wbs" label="WBS required" checked={f.wbs ?? false} onCheckedChange={(v) => patchFilters({ wbs: v })} />
         <SwitchRow id="haspromotion" label="Premium listings only (paywall)" checked={f.haspromotion ?? false} onCheckedChange={(v) => patchFilters({ haspromotion: v })} />
         <SwitchRow id="newbuilding" label="New build" checked={f.newbuilding ?? false} onCheckedChange={(v) => patchFilters({ newbuilding: v })} />
@@ -377,6 +382,33 @@ export function FilterSections({ form, setForm, patchFilters, errors }: Sections
           </p>
         </div>
 
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="depth-slider">Scan depth per poll</Label>
+            <span className="text-sm font-medium tabular-nums">
+              {form.maxPagesPerTick} page{form.maxPagesPerTick !== 1 ? "s" : ""} ({form.maxPagesPerTick * 20} listings)
+            </span>
+          </div>
+          <Slider
+            id="depth-slider"
+            min={1}
+            max={5}
+            step={1}
+            value={[form.maxPagesPerTick]}
+            onValueChange={(vals) => setForm((s) => ({ ...s, maxPagesPerTick: vals[0] ?? s.maxPagesPerTick }))}
+            aria-label="Scan depth per poll"
+            aria-valuetext={`${form.maxPagesPerTick} page${form.maxPagesPerTick !== 1 ? "s" : ""}`}
+          />
+          <p className="text-xs italic text-muted-foreground">
+            How many pages of 20 listings to walk on each poll. 1 (default) catches anything posted
+            since the last check on most filters. Increase if your filter has many new listings/hour
+            or your interval is long.
+          </p>
+          {errors.maxPagesPerTick && (
+            <p role="alert" className="text-xs text-destructive">{errors.maxPagesPerTick}</p>
+          )}
+        </div>
+
         <div className="space-y-1.5">
           <Label htmlFor="webhook-url">Webhook URL (Discord)</Label>
           <WebhookField
@@ -384,6 +416,27 @@ export function FilterSections({ form, setForm, patchFilters, errors }: Sections
             onChange={(v) => setForm((s) => ({ ...s, webhookUrl: v }))}
             error={errors.webhookUrl}
           />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="mention-role">Mention role ID (optional)</Label>
+          <Input
+            id="mention-role"
+            type="text"
+            inputMode="numeric"
+            placeholder="e.g. 1234567890123456789"
+            value={form.mentionRoleId}
+            onChange={(e) => setForm((s) => ({ ...s, mentionRoleId: e.target.value.trim() }))}
+            aria-describedby={errors.mentionRoleId ? "mention-role-err" : "mention-role-help"}
+            className="h-9 text-sm font-mono"
+          />
+          <p id="mention-role-help" className="text-xs italic text-muted-foreground">
+            Discord role ID to <code>@mention</code> in each post. Get it via Discord → Server
+            Settings → Roles → right-click role → "Copy ID" (requires Developer Mode).
+          </p>
+          {errors.mentionRoleId && (
+            <p id="mention-role-err" role="alert" className="text-xs text-destructive">{errors.mentionRoleId}</p>
+          )}
         </div>
 
         <SwitchRow

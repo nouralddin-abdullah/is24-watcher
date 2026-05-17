@@ -1,0 +1,77 @@
+# electron-builder config — bundles the React UI, the embedded service, and the
+# Playwright Chromium binary into a single NSIS installer.
+#
+# Build with:  npm -w @is24/ui run dist
+# Output:      apps/ui/release/IS24 Watcher Setup-<version>.exe
+
+appId: com.is24watcher.app
+productName: IS24 Watcher
+copyright: Copyright © 2026
+artifactName: IS24-Watcher-Setup-${version}.${ext}
+asar: true
+electronVersion: "31.7.7"
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  # Shipped into app.asar. electron-builder's default behavior already
+  # includes runtime dependencies' node_modules — we just add our build output
+  # and exclude obvious dev artifacts.
+  - "dist-electron/**/*"
+  - "dist/**/*"
+  - "package.json"
+  - "!**/*.{ts,tsx,map}"
+  - "!**/tsconfig*.json"
+  - "!**/vite.config.*"
+  - "!**/tailwind.config.*"
+  - "!**/postcss.config.*"
+  - "!**/components.json"
+  - "!**/src/**/*"
+  - "!**/electron/**/*"
+  - "!**/scripts/**/*"
+  - "!**/test/**/*"
+  - "!**/release/**/*"
+  - "!**/playwright-browsers/**/*"
+
+# better-sqlite3 has a .node native module that can't run from inside asar.
+# playwright spawns chromium and needs filesystem access to its package files.
+asarUnpack:
+  - "**/node_modules/better-sqlite3/**/*"
+  - "**/node_modules/playwright/**/*"
+  - "**/node_modules/playwright-core/**/*"
+  - "**/node_modules/bindings/**/*"
+  - "**/node_modules/file-uri-to-path/**/*"
+
+extraResources:
+  # Bundle the Playwright Chromium browser into resources/ms-playwright/.
+  # At runtime main.ts sets PLAYWRIGHT_BROWSERS_PATH to this directory.
+  # The contents are populated by scripts/copy-playwright.mjs which runs
+  # before electron-builder (see the `dist` script in package.json).
+  - from: "playwright-browsers"
+    to: "ms-playwright"
+    filter: ["**/*"]
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+  publisherName: IS24 Watcher
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: IS24 Watcher
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  uninstallDisplayName: IS24 Watcher
+  include: build/installer.nsh
+
+# Skip code-signing for v1 (Windows will show "unknown publisher"; that's
+# acceptable for a personal/small-team tool).
+forceCodeSigning: false

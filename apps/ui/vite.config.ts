@@ -4,6 +4,9 @@ import { resolve } from "node:path";
 
 export default defineConfig({
   plugins: [react()],
+  // Use relative asset paths so the built index.html works under Electron's
+  // file:// loadFile() context. Vite dev server still serves from `/` fine.
+  base: "./",
   resolve: {
     alias: { "@": resolve(__dirname, "src") },
   },

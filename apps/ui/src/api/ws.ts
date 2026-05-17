@@ -3,9 +3,17 @@ import type { WSEvent } from "@is24/shared-types";
 import { useSessionStore } from "@/stores/session";
 
 export function connectWs(queryClient: QueryClient): () => void {
-  // Vite proxies /api/ws -> service /ws
-  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-  const url = `${proto}//${window.location.host}/api/ws`;
+  // In dev (vite serves UI), the vite proxy maps /api/ws -> service /ws.
+  // In Electron prod, window.location is file:// with empty host, so we
+  // build the URL from the service URL exposed by preload (e.g. http://127.0.0.1:17324).
+  const serviceUrl = (window as unknown as { api?: { serviceUrl?: string } }).api?.serviceUrl;
+  let url: string;
+  if (serviceUrl) {
+    url = serviceUrl.replace(/^http/, "ws").replace(/\/$/, "") + "/ws";
+  } else {
+    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    url = `${proto}//${window.location.host}/api/ws`;
+  }
   let ws: WebSocket | null = null;
   let reconnectTimer: number | null = null;
   let stopped = false;

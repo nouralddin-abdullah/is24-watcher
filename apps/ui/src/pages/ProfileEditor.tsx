@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, MapPin, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import type { Profile, ProfileFilters } from "@is24/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,14 +35,15 @@ export function ProfileEditor() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [runResult, setRunResult] = useState<string | null>(null);
 
-  // Initialize form on profile load; silently restore draft only if it differs
-  // from defaults (avoids a stale-empty-draft bug where the save-draft effect
-  // would race-overwrite localStorage before the profile finished loading).
+  // Initialize form. For NEW profile creation we never restore a draft —
+  // the workflow is short, and stale drafts from prior unsaved attempts
+  // were causing "+ New profile" to show data from existing profiles.
+  // Drafts only apply to editing existing profiles (longer sessions).
   useEffect(() => {
     if (isNew) {
-      const draft = loadDraft("new", null);
-      const isEmptyDraft = !draft || JSON.stringify(draft) === JSON.stringify(DEFAULT_STATE);
-      setForm(isEmptyDraft ? DEFAULT_STATE : draft!);
+      // Wipe any stale "new" draft from prior sessions.
+      clearDraft("new");
+      setForm(DEFAULT_STATE);
       setInitial(DEFAULT_STATE);
       setInitialized(true);
       return;
@@ -56,11 +58,12 @@ export function ProfileEditor() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, isNew]);
 
-  // Persist draft on every change — but only after first initialization from
-  // the server, otherwise the empty initial state would clobber localStorage.
+  // Persist draft on every change — but only after first initialization
+  // AND only for existing profiles (we deliberately don't autosave drafts
+  // for new-profile creation; see init effect for rationale).
   useEffect(() => {
-    if (!initialized) return;
-    saveDraft(isNew ? "new" : id, form);
+    if (!initialized || isNew) return;
+    saveDraft(id, form);
   }, [form, id, isNew, initialized]);
 
   const errors = getErrors(form);
@@ -73,20 +76,35 @@ export function ProfileEditor() {
   }
 
   async function handleSave() {
-    if (isInvalid || isSaving) return;
+    if (isInvalid) {
+      const first = Object.values(errors)[0];
+      toast.error("Cannot save", { description: first ?? "Fix the errors highlighted in the form." });
+      return;
+    }
+    if (isSaving) return;
     const input = {
       name: form.name.trim(), filters: form.filters, sort: form.sort,
       intervalMinutes: form.intervalMinutes, webhookUrl: form.webhookUrl,
       notifyUpdates: form.notifyUpdates, enabled: form.enabled,
+      maxPagesPerTick: form.maxPagesPerTick,
+      mentionRoleId: form.mentionRoleId.trim() || undefined,
     };
-    if (isNew) {
-      const p = await createProfile.mutateAsync(input);
-      clearDraft("new");
-      navigate(`/profiles/${p.id}`);
-    } else {
-      await updateProfile.mutateAsync({ id: profileId!, patch: input });
-      clearDraft(id);
-      navigate("/");
+    try {
+      if (isNew) {
+        const p = await createProfile.mutateAsync(input);
+        clearDraft("new");
+        toast.success(`Profile "${p.name}" created`);
+        navigate(`/profiles/${p.id}`);
+      } else {
+        await updateProfile.mutateAsync({ id: profileId!, patch: input });
+        clearDraft(id);
+        toast.success("Profile saved");
+        navigate("/");
+      }
+    } catch (err) {
+      const msg = (err as Error)?.message ?? "Unknown error";
+      toast.error("Save failed", { description: msg });
+      // Don't navigate or clear the draft — keep their work intact.
     }
   }
 
@@ -132,7 +150,12 @@ export function ProfileEditor() {
           <div className="flex items-center gap-2 ml-auto flex-wrap">
             <LiveCount filters={form.filters} sort={form.sort} />
             <Button variant="outline" size="sm" onClick={handleCancel}>Cancel</Button>
-            <Button size="sm" disabled={isInvalid || !isDirty || isSaving} onClick={handleSave}>
+            <Button
+              size="sm"
+              disabled={isSaving || (!isDirty && !isNew)}
+              onClick={handleSave}
+              title={isInvalid ? "Fix highlighted errors before saving" : !isDirty ? "No changes to save" : undefined}
+            >
               {isSaving ? "Saving…" : "Save"}
             </Button>
             {!isNew && (

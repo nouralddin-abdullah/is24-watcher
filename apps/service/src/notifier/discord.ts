@@ -6,6 +6,8 @@ const COLOR_UPDATED = 0xe67e22;
 
 export interface SendOptions {
   retryDelayOverrideMs?: number;
+  /** Discord role id to @mention in the message content. */
+  mentionRoleId?: string;
 }
 
 export interface SendResult { status: number; }
@@ -39,6 +41,12 @@ function buildEmbed(kind: DiffEventKind, l: ListingSlim, profileName: string) {
   };
 }
 
+// Cap how long we'll wait on Discord's Retry-After. If they return a huge
+// value (or the response itself hangs) we'd otherwise stall the entire tick
+// for many minutes. Beyond this cap we give up on the listing.
+const MAX_RETRY_AFTER_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 15_000;
+
 export async function sendListingToDiscord(
   webhookUrl: string,
   kind: DiffEventKind,
@@ -46,23 +54,39 @@ export async function sendListingToDiscord(
   profileName: string,
   opts: SendOptions = {}
 ): Promise<SendResult> {
+  const mention = opts.mentionRoleId ? `<@&${opts.mentionRoleId}> ` : "";
+  const headline = kind === "new" ? "**Neu**" : "**Aktualisiert**";
   const body = JSON.stringify({
-    content: kind === "new" ? "**Neu**" : "**Aktualisiert**",
+    content: `${mention}${headline}`,
     embeds: [buildEmbed(kind, listing, profileName)],
+    // Ensure the role mention actually pings (Discord otherwise suppresses
+    // arbitrary role mentions from webhooks).
+    allowed_mentions: opts.mentionRoleId
+      ? { parse: [], roles: [opts.mentionRoleId] }
+      : { parse: [] },
   });
 
   const doPost = async () => request(webhookUrl, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body,
+    headersTimeout: REQUEST_TIMEOUT_MS,
+    bodyTimeout: REQUEST_TIMEOUT_MS,
   });
 
   let res = await doPost();
   if (res.statusCode === 429) {
-    const retryAfter = Number(res.headers["retry-after"] ?? "1");
-    const wait = opts.retryDelayOverrideMs ?? Math.max(retryAfter, 1) * 1000;
-    await new Promise((r) => setTimeout(r, wait));
+    const retryAfterRaw = res.headers["retry-after"];
+    const retryAfterSec = Number(Array.isArray(retryAfterRaw) ? retryAfterRaw[0] : retryAfterRaw ?? "1");
+    const requestedWaitMs = Math.max(retryAfterSec, 1) * 1000;
+    const wait = opts.retryDelayOverrideMs ?? Math.min(requestedWaitMs, MAX_RETRY_AFTER_MS);
     await res.body.dump();
+    if (wait >= MAX_RETRY_AFTER_MS && opts.retryDelayOverrideMs == null) {
+      // Discord wants us to wait longer than we're willing to. Give up on this
+      // listing rather than block the tick — caller will record the failure.
+      return { status: 429 };
+    }
+    await new Promise((r) => setTimeout(r, wait));
     res = await doPost();
   }
   await res.body.dump();

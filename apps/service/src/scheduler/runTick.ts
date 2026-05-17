@@ -12,7 +12,7 @@ import { computeDiff } from "../diff/diff.js";
 import { sendListingToDiscord } from "../notifier/discord.js";
 import { IS24Error } from "../fetcher/errors.js";
 
-const SAFETY_PAGE_CAP = 5;
+const HARD_PAGE_CAP = 5; // safety floor: never walk more than this many pages even if user config asks.
 
 export type FetchOnce = (filters: ProfileFilters, opts: SearchUrlOpts) => Promise<ParsedSearchResponse>;
 
@@ -49,15 +49,22 @@ export async function runTick(deps: RunTickDeps): Promise<TickResult> {
 
   const allFresh: { listing: any; modificationDate: string | null; price: number }[] = [];
 
+  // Belt-and-suspenders: if the user excluded swap-flats, also drop any listing
+  // whose title starts with "Tauschwohnung" (IS24 sometimes leaks them through).
+  const hideTauschwohnungen = (profile.filters.exclusioncriteria ?? []).includes("swap_flat");
+  const isTauschwohnung = (title: string) => /^\s*Tauschwohnung/i.test(title);
+
   try {
     // Dedupe by expose ID across pages — IS24 can return overlapping pages when listings shift.
     const seenIdsThisTick = new Set<string>();
-    for (let page = 1; page <= SAFETY_PAGE_CAP; page++) {
+    const pageCap = Math.max(1, Math.min(HARD_PAGE_CAP, profile.maxPagesPerTick ?? 1));
+    for (let page = 1; page <= pageCap; page++) {
       const out = await fetchOnce(profile.filters, { sort: profile.sort, pageNumber: page, pageSize: 20 });
       let newOnPage = 0;
       for (const l of out.listings) {
         if (seenIdsThisTick.has(l.id)) continue;
         seenIdsThisTick.add(l.id);
+        if (hideTauschwohnungen && isTauschwohnung(l.title)) continue;
         allFresh.push({ listing: l, modificationDate: l.modificationDate ?? null, price: l.price });
         newOnPage++;
       }
@@ -91,22 +98,42 @@ export async function runTick(deps: RunTickDeps): Promise<TickResult> {
 
   let counts = { new: 0, updated: 0, unchanged: 0 };
   for (const ev of events) {
-    seen.upsert(profile.id, ev.listing, { modificationDate: ev.listing.modificationDate, price: ev.listing.price });
     if (ev.kind === "new") counts.new++;
     if (ev.kind === "updated") counts.updated++;
     if (ev.kind === "unchanged") counts.unchanged++;
+
     const shouldNotify = ev.kind === "new" || (ev.kind === "updated" && profile.notifyUpdates);
-    if (shouldNotify) {
-      await rateLimiter.take();
-      try {
-        const r = await sendListingToDiscord(profile.webhookUrl, ev.kind, ev.listing, profile.name);
-        notifs.insert({ profileId: profile.id, exposeId: ev.listing.id, kind: ev.kind as "new" | "updated", webhookStatus: r.status, errorMessage: null });
-        bus.emit({ type: "notification.sent", profileId: profile.id, exposeId: ev.listing.id, kind: ev.kind, at: new Date().toISOString() });
-      } catch (err) {
-        notifs.insert({ profileId: profile.id, exposeId: ev.listing.id, kind: ev.kind as "new" | "updated", webhookStatus: null, errorMessage: (err as Error).message });
-        bus.emit({ type: "notification.failed", profileId: profile.id, exposeId: ev.listing.id, kind: ev.kind, reason: (err as Error).message, at: new Date().toISOString() });
-      }
+
+    // Don't mark as "seen" until AFTER a successful notification; otherwise a
+    // failed Discord send silently swallows the apartment forever (next tick
+    // would diff it as "unchanged" and never retry).
+    if (!shouldNotify) {
+      seen.upsert(profile.id, ev.listing, { modificationDate: ev.listing.modificationDate, price: ev.listing.price });
+      continue;
     }
+
+    await rateLimiter.take();
+    let sentOk = false;
+    try {
+      const r = await sendListingToDiscord(profile.webhookUrl, ev.kind, ev.listing, profile.name, {
+        mentionRoleId: profile.mentionRoleId,
+      });
+      sentOk = r.status >= 200 && r.status < 300;
+      notifs.insert({ profileId: profile.id, exposeId: ev.listing.id, kind: ev.kind as "new" | "updated", webhookStatus: r.status, errorMessage: sentOk ? null : `HTTP ${r.status}` });
+      if (sentOk) {
+        bus.emit({ type: "notification.sent", profileId: profile.id, exposeId: ev.listing.id, kind: ev.kind, at: new Date().toISOString() });
+      } else {
+        bus.emit({ type: "notification.failed", profileId: profile.id, exposeId: ev.listing.id, kind: ev.kind, reason: `HTTP ${r.status}`, at: new Date().toISOString() });
+      }
+    } catch (err) {
+      notifs.insert({ profileId: profile.id, exposeId: ev.listing.id, kind: ev.kind as "new" | "updated", webhookStatus: null, errorMessage: (err as Error).message });
+      bus.emit({ type: "notification.failed", profileId: profile.id, exposeId: ev.listing.id, kind: ev.kind, reason: (err as Error).message, at: new Date().toISOString() });
+    }
+
+    if (sentOk) {
+      seen.upsert(profile.id, ev.listing, { modificationDate: ev.listing.modificationDate, price: ev.listing.price });
+    }
+    // If sentOk is false, listing stays unseen → next tick will retry it.
   }
 
   profiles.markRun(profile.id, "ok", `new=${counts.new} updated=${counts.updated}`);

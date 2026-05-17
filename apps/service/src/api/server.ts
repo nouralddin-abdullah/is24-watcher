@@ -30,6 +30,9 @@ export interface ApiContext {
   sessionSvc: SessionService;
   // Wired by the entrypoint after construction; absent in tests that don't need a scheduler.
   runNow?: (profile: Profile) => Promise<TickResult>;
+  // Scheduler lifecycle hooks — wired by index.ts so the CRUD routes can start/stop polling.
+  schedulerStart?: (profile: Profile) => void;
+  schedulerStop?: (profileId: number) => void;
   // Wired by the entrypoint to open a visible Chromium tab for the user to solve the captcha.
   openBrowserForReauth?: () => Promise<void>;
   // Injectable fetcher for POST /profiles/preview — wired by index.ts, overridable in tests.

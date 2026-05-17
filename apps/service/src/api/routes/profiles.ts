@@ -34,6 +34,9 @@ const CreateSchema = z.object({
   intervalMinutes: z.number().int().min(5).max(1440),
   webhookUrl: z.string().url(),
   notifyUpdates: z.boolean().optional(),
+  maxPagesPerTick: z.number().int().min(1).max(5).optional(),
+  // Discord role ids are numeric strings (snowflakes). Allow empty string ↔ no mention.
+  mentionRoleId: z.string().regex(/^\d{6,32}$/).optional().or(z.literal("")),
 });
 
 const UpdateSchema = CreateSchema.partial();
@@ -50,6 +53,10 @@ export function profilesRouter(ctx: ApiContext): Router {
     const parsed = CreateSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "invalid_body", details: parsed.error.format() });
     const created = ctx.profilesRepo.create(parsed.data as any);
+    // Auto-start polling for the new profile so the user doesn't need to restart the service.
+    if (created.enabled && ctx.schedulerStart) {
+      try { ctx.schedulerStart(created); } catch { /* surfaced via lastRunStatus on first tick */ }
+    }
     res.status(201).json(created);
   });
   r.post("/preview", async (req, res) => {
@@ -77,13 +84,22 @@ export function profilesRouter(ctx: ApiContext): Router {
     res.json(found);
   });
   r.put("/:id", (req, res) => {
+    const id = Number(req.params.id);
     const parsed = UpdateSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "invalid_body", details: parsed.error.format() });
-    ctx.profilesRepo.update(Number(req.params.id), parsed.data as any);
-    res.json(ctx.profilesRepo.findById(Number(req.params.id)));
+    ctx.profilesRepo.update(id, parsed.data as any);
+    const updated = ctx.profilesRepo.findById(id);
+    // Restart the scheduler timer so interval/enabled changes take effect.
+    if (ctx.schedulerStop) ctx.schedulerStop(id);
+    if (updated?.enabled && ctx.schedulerStart) {
+      try { ctx.schedulerStart(updated); } catch { /* recorded on first tick */ }
+    }
+    res.json(updated);
   });
   r.delete("/:id", (req, res) => {
-    ctx.profilesRepo.delete(Number(req.params.id));
+    const id = Number(req.params.id);
+    if (ctx.schedulerStop) ctx.schedulerStop(id);
+    ctx.profilesRepo.delete(id);
     res.status(204).end();
   });
   r.post("/:id/run-now", async (req, res) => {

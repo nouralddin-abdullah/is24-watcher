@@ -12,7 +12,7 @@ import { useProfiles, useStatus } from "@/api/queries";
 import { StatusPill } from "@/components/StatusPill";
 import { ProfileCard } from "@/components/ProfileCard";
 import { useProfileOrderStore } from "@/stores/profileOrder";
-import { LayoutDashboard, History, Plus } from "lucide-react";
+import { LayoutDashboard, History, Plus, Settings as SettingsIcon } from "lucide-react";
 import type { Profile } from "@is24/shared-types";
 
 export function Sidebar() {
@@ -104,6 +104,11 @@ export function Sidebar() {
             to="/history"
             icon={<History className="h-4 w-4" />}
             label="History"
+          />
+          <NavItem
+            to="/settings"
+            icon={<SettingsIcon className="h-4 w-4" />}
+            label="Settings"
           />
         </div>
       </div>

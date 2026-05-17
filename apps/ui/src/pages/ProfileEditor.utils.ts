@@ -17,6 +17,8 @@ export interface FormState {
   webhookUrl: string;
   notifyUpdates: boolean;
   enabled: boolean;
+  maxPagesPerTick: number;
+  mentionRoleId: string;
 }
 
 export function stateFromProfile(p: Profile): FormState {
@@ -28,6 +30,8 @@ export function stateFromProfile(p: Profile): FormState {
     webhookUrl: p.webhookUrl,
     notifyUpdates: p.notifyUpdates,
     enabled: p.enabled,
+    maxPagesPerTick: p.maxPagesPerTick ?? 1,
+    mentionRoleId: p.mentionRoleId ?? "",
   };
 }
 
@@ -39,6 +43,8 @@ export const DEFAULT_STATE: FormState = {
   webhookUrl: "",
   notifyUpdates: false,
   enabled: true,
+  maxPagesPerTick: 1,
+  mentionRoleId: "",
 };
 
 // ---------------------------------------------------------------------------
@@ -56,6 +62,8 @@ function hasRangeError(r?: { min?: number; max?: number }): boolean {
   return r != null && r.min != null && r.max != null && r.min > r.max;
 }
 
+const ROLE_ID_RE = /^\d{6,32}$/;
+
 export function getErrors(s: FormState): Record<string, string> {
   const errs: Record<string, string> = {};
   if (!s.name.trim()) errs.name = "Profile name is required";
@@ -63,6 +71,10 @@ export function getErrors(s: FormState): Record<string, string> {
   if (s.intervalMinutes < 5 || s.intervalMinutes > 360) errs.interval = "Must be between 5 and 360 minutes";
   const webhookErr = validateWebhook(s.webhookUrl);
   if (webhookErr) errs.webhookUrl = webhookErr;
+  const roleIdTrimmed = (s.mentionRoleId ?? "").trim();
+  if (roleIdTrimmed && !ROLE_ID_RE.test(roleIdTrimmed)) errs.mentionRoleId = "Role ID must be a numeric snowflake (6-32 digits)";
+  const depth = s.maxPagesPerTick ?? 1;
+  if (depth < 1 || depth > 5) errs.maxPagesPerTick = "Scan depth must be 1-5";
   if (hasRangeError(s.filters.price)) errs.price = "Minimum must not exceed maximum";
   if (hasRangeError(s.filters.rooms)) errs.rooms = "Minimum must not exceed maximum";
   if (hasRangeError(s.filters.livingspace)) errs.livingspace = "Minimum must not exceed maximum";
@@ -93,9 +105,11 @@ export function loadDraft(id: string | undefined, profileUpdatedAt: string | nul
   try {
     const raw = localStorage.getItem(draftKey(id));
     if (!raw) return null;
-    const { state, savedAt } = JSON.parse(raw) as { state: FormState; savedAt: number };
+    const { state, savedAt } = JSON.parse(raw) as { state: Partial<FormState>; savedAt: number };
     if (profileUpdatedAt && new Date(profileUpdatedAt).getTime() > savedAt) return null;
-    return state;
+    // Fill in any fields added by schema changes after this draft was saved,
+    // so the form never ends up with undefined values that break inputs.
+    return { ...DEFAULT_STATE, ...state } as FormState;
   } catch { return null; }
 }
 

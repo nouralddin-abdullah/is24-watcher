@@ -63,4 +63,11 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    id: 2,
+    sql: `
+      ALTER TABLE profiles ADD COLUMN max_pages_per_tick INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE profiles ADD COLUMN mention_role_id TEXT;
+    `,
+  },
 ];

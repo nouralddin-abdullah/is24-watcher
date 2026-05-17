@@ -83,6 +83,10 @@ export interface Profile extends ProfileSummary {
   sort: number;
   webhookUrl: string;
   notifyUpdates: boolean;
+  /** How many pages of 20 listings to scan per tick. 1..5, default 1. */
+  maxPagesPerTick: number;
+  /** Discord role id to @mention in webhook posts. Empty/omitted = no mention. */
+  mentionRoleId?: string;
 }
 
 export interface CreateProfileInput {
@@ -93,6 +97,8 @@ export interface CreateProfileInput {
   intervalMinutes: number;
   webhookUrl: string;
   notifyUpdates?: boolean;
+  maxPagesPerTick?: number;
+  mentionRoleId?: string;
 }
 
 export type SessionStatus = "ok" | "expired" | "reauth_in_progress";

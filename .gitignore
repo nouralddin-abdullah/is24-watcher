@@ -20,3 +20,7 @@ reauth*.json
 cookies.json
 profile*.json
 .chrome-profile/
+# Local copy of Playwright browsers, populated by scripts/copy-playwright.mjs
+apps/ui/playwright-browsers/
+# electron-builder output
+apps/ui/release/
