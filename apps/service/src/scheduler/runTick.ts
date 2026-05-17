@@ -53,6 +53,11 @@ export async function runTick(deps: RunTickDeps): Promise<TickResult> {
   // whose title starts with "Tauschwohnung" (IS24 sometimes leaks them through).
   const hideTauschwohnungen = (profile.filters.exclusioncriteria ?? []).includes("swap_flat");
   const isTauschwohnung = (title: string) => /^\s*Tauschwohnung/i.test(title);
+  // Same idea for WBS — title and description often surface "WBS", "Wohnberechtigungsschein"
+  // or similar even when the IS24-side `wbs=false` filter didn't strip the listing.
+  const hideWbs = profile.filters.hideWbs === true;
+  const looksWbs = (title: string) =>
+    /(^|[\s\-(,])(WBS|Wohnberechtigungsschein|WBS\s*[0-9]+|WBS-Schein)([\s\-),:!?]|$)/i.test(title);
 
   try {
     // Dedupe by expose ID across pages — IS24 can return overlapping pages when listings shift.
@@ -65,6 +70,7 @@ export async function runTick(deps: RunTickDeps): Promise<TickResult> {
         if (seenIdsThisTick.has(l.id)) continue;
         seenIdsThisTick.add(l.id);
         if (hideTauschwohnungen && isTauschwohnung(l.title)) continue;
+        if (hideWbs && looksWbs(l.title)) continue;
         allFresh.push({ listing: l, modificationDate: l.modificationDate ?? null, price: l.price });
         newOnPage++;
       }

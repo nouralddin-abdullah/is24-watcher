@@ -23,6 +23,7 @@ const FiltersSchema = z.object({
   firstactivation: z.union([z.literal(1), z.literal(3), z.literal(7), z.literal(14), z.literal(30)]).optional(),
   noprovision: z.boolean().optional(),
   wbs: z.boolean().optional(),
+  hideWbs: z.boolean().optional(),
   minimuminternetspeed: z.union([z.literal(100000), z.literal(250000), z.literal(1000000)]).optional(),
 }).passthrough();
 

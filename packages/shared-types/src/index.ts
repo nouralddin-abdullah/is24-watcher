@@ -33,7 +33,10 @@ export interface ProfileFilters {
   newbuilding?: boolean;
   firstactivation?: 1 | 3 | 7 | 14 | 30;
   noprovision?: boolean;
+  /** Only show listings that REQUIRE a WBS certificate. */
   wbs?: boolean;
+  /** Hide listings that require a WBS certificate. Mutually exclusive with `wbs`. */
+  hideWbs?: boolean;
   minimuminternetspeed?: 100000 | 250000 | 1000000;
 }
 

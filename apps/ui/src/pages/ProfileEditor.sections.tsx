@@ -299,7 +299,18 @@ export function FilterSections({ form, setForm, patchFilters, errors }: Sections
             patchFilters({ exclusioncriteria: [...current] as ExclusionCriterion[] });
           }}
         />
-        <SwitchRow id="wbs" label="WBS required" checked={f.wbs ?? false} onCheckedChange={(v) => patchFilters({ wbs: v })} />
+        <SwitchRow
+          id="wbs"
+          label="Only show WBS-required listings"
+          checked={f.wbs ?? false}
+          onCheckedChange={(v) => patchFilters(v ? { wbs: true, hideWbs: false } : { wbs: false })}
+        />
+        <SwitchRow
+          id="hide-wbs"
+          label="Hide WBS-required listings"
+          checked={f.hideWbs ?? false}
+          onCheckedChange={(v) => patchFilters(v ? { hideWbs: true, wbs: false } : { hideWbs: false })}
+        />
         <SwitchRow id="haspromotion" label="Premium listings only (paywall)" checked={f.haspromotion ?? false} onCheckedChange={(v) => patchFilters({ haspromotion: v })} />
         <SwitchRow id="newbuilding" label="New build" checked={f.newbuilding ?? false} onCheckedChange={(v) => patchFilters({ newbuilding: v })} />
         <SwitchRow id="noprovision" label="No broker commission" checked={f.noprovision ?? false} onCheckedChange={(v) => patchFilters({ noprovision: v })} />

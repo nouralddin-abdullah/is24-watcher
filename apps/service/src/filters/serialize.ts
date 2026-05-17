@@ -47,7 +47,9 @@ export function serializeFilters(f: ProfileFilters): URLSearchParams {
   if (f.haspromotion === true) p.set("haspromotion", "true");
   if (f.newbuilding === true) p.set("newbuilding", "true");
   if (f.noprovision === true) p.set("noprovision", "true");
+  // Mutually exclusive: `wbs` (only-WBS) wins over `hideWbs` if both true.
   if (f.wbs === true) p.set("wbs", "true");
+  else if (f.hideWbs === true) p.set("wbs", "false");
   if (f.firstactivation) p.set("firstactivation", String(f.firstactivation));
   if (f.minimuminternetspeed) p.set("minimuminternetspeed", String(f.minimuminternetspeed));
 
