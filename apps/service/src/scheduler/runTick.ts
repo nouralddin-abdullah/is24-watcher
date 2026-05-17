@@ -50,9 +50,10 @@ export async function runTick(deps: RunTickDeps): Promise<TickResult> {
   const allFresh: { listing: any; modificationDate: string | null; price: number }[] = [];
 
   // Belt-and-suspenders: if the user excluded swap-flats, also drop any listing
-  // whose title starts with "Tauschwohnung" (IS24 sometimes leaks them through).
+  // whose title starts with "Tauschwohnung" or "Wohnungstausch" — different
+  // brokers use different prefixes for what IS24 classifies as swap_flat.
   const hideTauschwohnungen = (profile.filters.exclusioncriteria ?? []).includes("swap_flat");
-  const isTauschwohnung = (title: string) => /^\s*Tauschwohnung/i.test(title);
+  const isTauschwohnung = (title: string) => /^\s*(Tauschwohnung|Wohnungstausch)\b/i.test(title);
   // WBS title-detection backstop for when IS24's wbs=false URL filter leaks.
   // The API has no structured WBS field per listing — only the title text.
   // Strategy: skip any listing whose title both (a) lacks negation cues and
@@ -70,8 +71,10 @@ export async function runTick(deps: RunTickDeps): Promise<TickResult> {
     /\bWBS[\s\S]{0,40}\b(erforderlich|nötig|notwendig|pflicht|benötigt|zwingend|gefordert|erf\.?)\b/i,
     /\bmit\s+WBS\b/i,
     /\bnur\s+(?:mit|für)\s+WBS\b/i,
+    /\bfür\s+(?:\d+er[\s,\-]*(?:und|oder|bzw\.?)?\s*)*WBS/i,  // "für 160er WBS", "für 160er-, 180er- oder 220er WBS-Inhaber"
     /\bWBS-?pflichtig\b/i,
-    /\bWBS\s*\d/i,        // "WBS 160", "WBS 60+" — usually an income-bracket WBS
+    /\bWBS-?Inhaber\b/i,  // "WBS-Inhaber" = WBS-holder, i.e. WBS required
+    /\bWBS\s*\d/i,        // "WBS 160", "WBS 60+"
     /\bWBS-Schein\b/i,
   ];
   const looksWbs = (title: string) => {

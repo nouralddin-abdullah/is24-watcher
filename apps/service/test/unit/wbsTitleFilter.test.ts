@@ -15,7 +15,9 @@ const WBS_POSITIVE_RES: RegExp[] = [
   /\bWBS[\s\S]{0,40}\b(erforderlich|nötig|notwendig|pflicht|benötigt|zwingend|gefordert|erf\.?)\b/i,
   /\bmit\s+WBS\b/i,
   /\bnur\s+(?:mit|für)\s+WBS\b/i,
+  /\bfür\s+(?:\d+er[\s,\-]*(?:und|oder|bzw\.?)?\s*)*WBS/i,
   /\bWBS-?pflichtig\b/i,
+  /\bWBS-?Inhaber\b/i,
   /\bWBS\s*\d/i,
   /\bWBS-Schein\b/i,
 ];
@@ -33,6 +35,9 @@ describe("WBS title filter — positive (drop)", () => {
     "WBS-pflichtig",
     "Nur mit WBS",
     "WBS-Schein erforderlich",
+    "Südseitig gelegene Neubauwohnung im Erstbezug für 160er-, 180er- oder 220er WBS-Inhaber",
+    "für WBS-Inhaber",
+    "Wohnung für 160er WBS",
   ])("drops: %s", (title) => {
     expect(looksWbs(title)).toBe(true);
   });
