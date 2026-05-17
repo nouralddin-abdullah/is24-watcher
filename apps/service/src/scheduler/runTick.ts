@@ -88,16 +88,22 @@ export async function runTick(deps: RunTickDeps): Promise<TickResult> {
     const pageCap = Math.max(1, Math.min(HARD_PAGE_CAP, profile.maxPagesPerTick ?? 1));
     for (let page = 1; page <= pageCap; page++) {
       const out = await fetchOnce(profile.filters, { sort: profile.sort, pageNumber: page, pageSize: 20 });
-      let newOnPage = 0;
+      // freshFromApi counts pre-filter exposes IS24 returned that we hadn't
+      // already seen this tick. The page-loop break must key off THIS, not
+      // post-filter survivors — otherwise a page that's 100% swap_flats or
+      // WBS listings short-circuits paging and we miss valid matches further
+      // down. (Real case: restrictive filters where IS24 returns swap_flats
+      // first because exclusioncriteria=swap_flat is silently ignored.)
+      let freshFromApi = 0;
       for (const l of out.listings) {
         if (seenIdsThisTick.has(l.id)) continue;
         seenIdsThisTick.add(l.id);
+        freshFromApi++;
         if (hideTauschwohnungen && isTauschwohnung(l.title)) continue;
         if (hideWbs && looksWbs(l.title)) continue;
         allFresh.push({ listing: l, modificationDate: l.modificationDate ?? null, price: l.price });
-        newOnPage++;
       }
-      if (!out.paging.nextHref || newOnPage === 0) break;
+      if (!out.paging.nextHref || freshFromApi === 0) break;
     }
   } catch (err) {
     if (err instanceof IS24Error && err.kind === "SESSION_EXPIRED") {
