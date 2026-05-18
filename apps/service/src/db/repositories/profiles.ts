@@ -103,7 +103,7 @@ export class ProfilesRepo {
 
 function clampPages(n: number | undefined): number {
   const v = n ?? 1;
-  return Math.max(1, Math.min(10, Math.floor(v)));
+  return Math.max(1, Math.min(100, Math.floor(v)));
 }
 
 function normalizeRoleId(id: string | undefined | null): string | null {

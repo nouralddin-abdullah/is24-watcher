@@ -35,7 +35,7 @@ const CreateSchema = z.object({
   intervalMinutes: z.number().int().min(5).max(1440),
   webhookUrl: z.string().url(),
   notifyUpdates: z.boolean().optional(),
-  maxPagesPerTick: z.number().int().min(1).max(10).optional(),
+  maxPagesPerTick: z.number().int().min(1).max(100).optional(),
   // Discord role ids are numeric strings (snowflakes). Allow empty string ↔ no mention.
   mentionRoleId: z.string().regex(/^\d{6,32}$/).optional().or(z.literal("")),
 });
